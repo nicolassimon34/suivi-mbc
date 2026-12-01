@@ -1,0 +1,1358 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Suivi des Marchés à Bons de Commande</title>
+    <!-- Chargement de Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Police Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons pour des icônes administratives nettes -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        slate: {
+                            850: '#172033',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+    <!-- Barre de navigation supérieure -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="bg-indigo-600 text-white p-2 rounded-xl shadow-sm">
+                    <i data-lucide="folder-kanban" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold text-slate-900 leading-tight">Suivi des Marchés Publics</h1>
+                    <p class="text-xs text-slate-500 hidden sm:block">Gestion des accords-cadres & bons de commande</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 sm:gap-3">
+                <!-- Menu Export / Import -->
+                <div class="relative inline-block text-left" id="exportMenuContainer">
+                    <button type="button" onclick="toggleExportMenu()" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition">
+                        <i data-lucide="download" class="w-4 h-4 text-slate-500"></i>
+                        <span class="hidden md:inline">Données</span>
+                        <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400"></i>
+                    </button>
+                    <div id="exportDropdown" class="hidden origin-top-right absolute right-0 mt-2 w-56 rounded-xl shadow-lg bg-white ring-1 ring-black ring-opacity-5 divide-y divide-slate-100 z-40">
+                        <div class="py-1">
+                            <button onclick="exportData('csv')" class="w-full text-left px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2">
+                                <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i> Exporter en CSV (Excel)
+                            </button>
+                            <button onclick="exportData('json')" class="w-full text-left px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2">
+                                <i data-lucide="file-code" class="w-4 h-4 text-indigo-600"></i> Sauvegarde JSON
+                            </button>
+                        </div>
+                        <div class="py-1">
+                            <label class="w-full text-left px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer">
+                                <i data-lucide="upload" class="w-4 h-4 text-amber-600"></i> Importer un JSON
+                                <input type="file" id="importJsonInput" accept=".json,application/json" class="hidden" onchange="importJSON(event)">
+                            </label>
+                            <button onclick="resetDemoData()" class="w-full text-left px-4 py-2.5 text-sm text-rose-600 hover:bg-rose-50 flex items-center gap-2">
+                                <i data-lucide="rotate-ccw" class="w-4 h-4"></i> Réinitialiser démo
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Bouton Nouveau Dossier -->
+                <button onclick="openDossierModal()" class="inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-indigo-600 rounded-xl hover:bg-indigo-700 shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition">
+                    <i data-lucide="plus" class="w-4 h-4"></i>
+                    <span>Nouveau dossier</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Input fichier PDF caché pour import rapide depuis une carte -->
+    <input type="file" id="quickPdfInput" accept="application/pdf,.pdf" class="hidden" onchange="handleQuickPdfUpload(event)">
+
+    <!-- Contenu Principal -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+
+        <!-- Section 1 : Tableau de bord / KPIs -->
+        <section aria-label="Indicateurs clés" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <!-- Total Dossiers -->
+            <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-medium uppercase tracking-wider text-slate-500">Total dossiers</p>
+                    <p id="kpiTotal" class="text-2xl font-bold text-slate-900 mt-1">0</p>
+                </div>
+                <div class="w-11 h-11 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center">
+                    <i data-lucide="layers" class="w-5 h-5"></i>
+                </div>
+            </div>
+
+            <!-- Pas commencés -->
+            <div onclick="setStatusFilter('pas_commence')" class="cursor-pointer bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm hover:border-sky-300 transition flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-medium uppercase tracking-wider text-sky-600">Pas commencés</p>
+                    <p id="kpiNotStarted" class="text-2xl font-bold text-slate-900 mt-1">0</p>
+                </div>
+                <div class="w-11 h-11 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">
+                    <i data-lucide="clock" class="w-5 h-5"></i>
+                </div>
+            </div>
+
+            <!-- En cours -->
+            <div onclick="setStatusFilter('en_cours')" class="cursor-pointer bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm hover:border-amber-300 transition flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-medium uppercase tracking-wider text-amber-600">En cours</p>
+                    <p id="kpiInProgress" class="text-2xl font-bold text-slate-900 mt-1">0</p>
+                </div>
+                <div class="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                    <i data-lucide="loader" class="w-5 h-5"></i>
+                </div>
+            </div>
+
+            <!-- Terminés / Clôturés -->
+            <div onclick="setStatusFilter('fini')" class="cursor-pointer bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm hover:border-emerald-300 transition flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-medium uppercase tracking-wider text-emerald-600">Finis / Clôturés</p>
+                    <p id="kpiFinished" class="text-2xl font-bold text-slate-900 mt-1">0</p>
+                </div>
+                <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                    <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+                </div>
+            </div>
+        </section>
+
+        <!-- Section 2 : Barre de filtrage et recherche -->
+        <section class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+            <!-- Onglets de statut -->
+            <div class="flex flex-wrap items-center gap-1.5 bg-slate-100 p-1 rounded-xl" role="tablist">
+                <button onclick="setStatusFilter('tous')" id="filter-tous" class="filter-tab px-3 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition bg-white text-slate-900 shadow-sm">
+                    Tous <span id="badge-count-tous" class="ml-1 text-xs text-slate-500 font-normal">0</span>
+                </button>
+                <button onclick="setStatusFilter('pas_commence')" id="filter-pas_commence" class="filter-tab px-3 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition text-slate-600 hover:text-slate-900">
+                    <span class="inline-block w-2 h-2 rounded-full bg-sky-500 mr-1.5"></span>Pas commencé
+                </button>
+                <button onclick="setStatusFilter('en_cours')" id="filter-en_cours" class="filter-tab px-3 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition text-slate-600 hover:text-slate-900">
+                    <span class="inline-block w-2 h-2 rounded-full bg-amber-500 mr-1.5"></span>En cours
+                </button>
+                <button onclick="setStatusFilter('fini')" id="filter-fini" class="filter-tab px-3 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition text-slate-600 hover:text-slate-900">
+                    <span class="inline-block w-2 h-2 rounded-full bg-emerald-500 mr-1.5"></span>Fini
+                </button>
+            </div>
+
+            <!-- Recherche & Tri -->
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1 md:max-w-lg">
+                <div class="relative flex-1">
+                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                    <input type="text" id="searchInput" oninput="renderDossiers()" placeholder="Rechercher N° BC, intitulé, PDF, notes..." class="w-full pl-10 pr-8 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition">
+                    <button id="clearSearchBtn" onclick="clearSearch()" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                </div>
+                <select id="sortSelect" onchange="renderDossiers()" aria-label="Trier les dossiers" class="px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <option value="recent">Ajout récent</option>
+                    <option value="notif_desc">Notification (récente)</option>
+                    <option value="statut">Par statut</option>
+                </select>
+            </div>
+        </section>
+
+        <!-- Section 3 : Grille des dossiers -->
+        <section id="dossiersGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            <!-- Les cartes sont injectées dynamiquement par JS -->
+        </section>
+
+        <!-- État vide -->
+        <div id="emptyState" class="hidden bg-white rounded-2xl border border-dashed border-slate-300 p-12 text-center">
+            <div class="w-14 h-14 bg-slate-100 text-slate-400 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                <i data-lucide="folder-search" class="w-7 h-7"></i>
+            </div>
+            <h3 class="text-base font-semibold text-slate-900">Aucun dossier trouvé</h3>
+            <p class="text-sm text-slate-500 mt-1 max-w-md mx-auto">Aucun dossier de marché ne correspond à vos critères actuels. Modifiez vos filtres ou créez un nouveau dossier.</p>
+            <button onclick="resetFilters()" class="mt-4 inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-indigo-600 bg-indigo-50 rounded-xl hover:bg-indigo-100 transition">
+                Réinitialiser les filtres
+            </button>
+        </div>
+
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 1 : CRÉATION / ÉDITION D'UN DOSSIER                             -->
+    <!-- ===================================================================== -->
+    <div id="dossierModal" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
+        <div class="flex items-center justify-center min-h-screen px-4 pt-4 pb-20 text-center sm:p-0">
+            <!-- Backdrop -->
+            <div onclick="closeDossierModal()" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs transition-opacity"></div>
+
+            <div class="relative inline-block align-bottom bg-white rounded-2xl text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-2xl w-full border border-slate-200">
+                <form id="dossierForm" onsubmit="saveDossier(event)">
+                    <input type="hidden" id="dossierId">
+                    
+                    <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                        <div class="flex items-center gap-2.5">
+                            <div class="p-2 bg-indigo-100 text-indigo-600 rounded-xl">
+                                <i data-lucide="file-plus-2" class="w-5 h-5"></i>
+                            </div>
+                            <h3 class="text-lg font-bold text-slate-900" id="dossierModalTitle">Nouveau dossier de marché</h3>
+                        </div>
+                        <button type="button" onclick="closeDossierModal()" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
+                            <i data-lucide="x" class="w-5 h-5"></i>
+                        </button>
+                    </div>
+
+                    <div class="px-6 py-5 space-y-4 max-h-[75vh] overflow-y-auto">
+                        <!-- Ligne 1 : N° Bon de commande -->
+                        <div>
+                            <label for="numBC" class="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5">N° Bon de commande *</label>
+                            <input type="text" id="numBC" required placeholder="Ex: BC-2026-118" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                        </div>
+
+                        <!-- Ligne 2 : Intitulé -->
+                        <div>
+                            <label for="intitule" class="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5">Intitulé du dossier / prestation *</label>
+                            <input type="text" id="intitule" required placeholder="Ex: Maintenance préventive CVC - Bâtiment administratif" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                        </div>
+
+                        <!-- Ligne 3 : Statut & Date de notification -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label for="statut" class="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5">État d'avancement *</label>
+                                <select id="statut" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                                    <option value="pas_commence">🔵 Pas commencé</option>
+                                    <option value="en_cours">🟠 En cours</option>
+                                    <option value="fini">🟢 Fini</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="dateNotification" class="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5">Date de notification</label>
+                                <input type="date" id="dateNotification" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                            </div>
+                        </div>
+
+                        <!-- Ligne 4 : Fichier PDF du dossier -->
+                        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                            <div class="flex items-center justify-between">
+                                <label for="dossierPdfInput" class="block text-xs font-semibold uppercase tracking-wide text-slate-600">
+                                    Document PDF du dossier (bon de commande, devis, marché...)
+                                </label>
+                                <span class="text-[11px] text-slate-400">Format .pdf</span>
+                            </div>
+                            <input type="file" id="dossierPdfInput" accept="application/pdf,.pdf" onchange="onModalPdfSelected(event)"
+                                class="block w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer">
+                            <div id="modalPdfStatus" class="hidden flex items-center justify-between gap-2 pt-1 text-xs">
+                                <span id="modalPdfName" class="font-medium text-emerald-700 truncate flex items-center gap-1.5"></span>
+                                <button type="button" onclick="clearModalPdfSelection()" class="text-rose-600 hover:underline shrink-0">Retirer</button>
+                            </div>
+                        </div>
+
+                        <!-- Ligne 5 : Note initiale -->
+                        <div id="initialNoteGroup">
+                            <label for="initialNote" class="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5">Note de suivi initiale (optionnel)</label>
+                            <textarea id="initialNote" rows="3" placeholder="Observations, contacts chantier, pièces manquantes, conditions de réception..." class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"></textarea>
+                        </div>
+                    </div>
+
+                    <div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-3">
+                        <button type="button" onclick="closeDossierModal()" class="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 transition">
+                            Annuler
+                        </button>
+                        <button type="submit" class="px-5 py-2 text-sm font-semibold text-white bg-indigo-600 rounded-xl hover:bg-indigo-700 shadow-sm transition">
+                            Enregistrer le dossier
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 2 : PANNEAU DE GESTION DES NOTES D'UN DOSSIER                   -->
+    <!-- ===================================================================== -->
+    <div id="notesModal" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="notes-modal-title" role="dialog" aria-modal="true">
+        <div class="flex items-center justify-center min-h-screen px-4 pt-4 pb-20 text-center sm:p-0">
+            <div onclick="closeNotesModal()" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs transition-opacity"></div>
+
+            <div class="relative inline-block align-bottom bg-white rounded-2xl text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-xl w-full border border-slate-200">
+                <!-- En-tête du dossier -->
+                <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-start justify-between gap-4">
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span id="notesModalBC" class="text-xs font-mono font-semibold px-2 py-0.5 rounded bg-indigo-100 text-indigo-700">BC</span>
+                        </div>
+                        <h3 class="text-base sm:text-lg font-bold text-slate-900 mt-1" id="notesModalTitle">Intitulé du dossier</h3>
+                    </div>
+                    <button type="button" onclick="closeNotesModal()" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <!-- Historique des notes -->
+                <div class="p-6 max-h-[50vh] overflow-y-auto space-y-3 bg-slate-50/50" id="notesTimeline">
+                    <!-- Notes injectées dynamiquement -->
+                </div>
+
+                <!-- Formulaire d'ajout de note -->
+                <div class="p-4 sm:p-6 bg-white border-t border-slate-200">
+                    <form onsubmit="addNoteToCurrentDossier(event)" class="space-y-3">
+                        <label for="newNoteText" class="block text-xs font-semibold uppercase tracking-wide text-slate-600">Ajouter une note ou observation</label>
+                        <textarea id="newNoteText" rows="2" required placeholder="Saisir un point d'avancement, une relance fournisseur, une réception..." class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"></textarea>
+                        <div class="flex items-center justify-between">
+                            <span class="text-[11px] text-slate-400 flex items-center gap-1">
+                                <i data-lucide="clock" class="w-3.5 h-3.5"></i> Horodatage automatique
+                            </span>
+                            <button type="submit" class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-indigo-600 rounded-xl hover:bg-indigo-700 transition">
+                                <i data-lucide="send" class="w-3.5 h-3.5"></i> Ajouter la note
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 3 : VISIONNEUSE PDF DU DOSSIER                                  -->
+    <!-- ===================================================================== -->
+    <div id="pdfViewerModal" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="pdf-viewer-title" role="dialog" aria-modal="true">
+        <div class="flex items-center justify-center min-h-screen px-3 py-4 sm:p-6 text-center">
+            <div onclick="closePdfViewer()" class="fixed inset-0 bg-slate-900/65 backdrop-blur-xs transition-opacity"></div>
+
+            <div class="relative inline-block bg-white rounded-2xl text-left overflow-hidden shadow-2xl transform transition-all max-w-5xl w-full border border-slate-200 flex flex-col h-[85vh]">
+                <!-- Barre supérieure visionneuse -->
+                <div class="px-4 sm:px-6 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2">
+                            <span id="pdfViewerBC" class="text-xs font-mono font-semibold px-2 py-0.5 rounded bg-indigo-100 text-indigo-700">BC</span>
+                            <span id="pdfViewerFileName" class="text-xs text-slate-500 truncate">document.pdf</span>
+                        </div>
+                        <h3 id="pdfViewerTitle" class="text-sm sm:text-base font-bold text-slate-900 truncate mt-0.5">Aperçu PDF</h3>
+                    </div>
+
+                    <div class="flex items-center gap-2 shrink-0">
+                        <a id="pdfOpenNewTabBtn" href="#" target="_blank" rel="noopener noreferrer"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-100 transition">
+                            <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                            <span class="hidden sm:inline">Nouvel onglet</span>
+                        </a>
+                        <a id="pdfDownloadBtn" href="#" download="document.pdf"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-xl hover:bg-indigo-100 transition">
+                            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                            <span class="hidden sm:inline">Télécharger</span>
+                        </a>
+                        <button type="button" onclick="deleteCurrentViewerPdf()" title="Supprimer ce PDF"
+                            class="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-rose-600 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100 transition">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            <span class="hidden md:inline">Supprimer PDF</span>
+                        </button>
+                        <button type="button" onclick="closePdfViewer()" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg">
+                            <i data-lucide="x" class="w-5 h-5"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Zone de lecture PDF -->
+                <div class="flex-1 bg-slate-200/70 relative">
+                    <iframe id="pdfFrame" src="" class="w-full h-full border-0 bg-white" title="Lecteur PDF"></iframe>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 4 : CONFIRMATION DE SUPPRESSION                                  -->
+    <!-- ===================================================================== -->
+    <div id="deleteModal" class="hidden fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-modal="true">
+        <div class="flex items-center justify-center min-h-screen px-4 text-center">
+            <div onclick="closeDeleteModal()" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs"></div>
+            <div class="relative inline-block bg-white rounded-2xl p-6 text-left overflow-hidden shadow-xl transform transition-all sm:max-w-md w-full border border-slate-200">
+                <div class="flex items-center gap-3 text-rose-600 mb-3">
+                    <div class="p-2.5 bg-rose-100 rounded-xl">
+                        <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+                    </div>
+                    <h3 class="text-lg font-bold text-slate-900">Supprimer ce dossier ?</h3>
+                </div>
+                <p class="text-sm text-slate-600 mb-5">
+                    Vous êtes sur le point de supprimer définitivement le dossier <strong id="deleteDossierName" class="text-slate-900"></strong> ainsi que toutes ses notes et son éventuel PDF associé.
+                </p>
+                <div class="flex justify-end gap-3">
+                    <button type="button" onclick="closeDeleteModal()" class="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50">
+                        Annuler
+                    </button>
+                    <button type="button" id="confirmDeleteBtn" class="px-4 py-2 text-sm font-semibold text-white bg-rose-600 rounded-xl hover:bg-rose-700">
+                        Supprimer définitivement
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notification Toast -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- ===================================================================== -->
+    <!-- LOGIQUE JAVASCRIPT                                                    -->
+    <!-- ===================================================================== -->
+    <script>
+        const STORAGE_KEY = 'marches_bc_dossiers_v2';
+        const DB_NAME = 'marches_bc_pdf_db';
+        const DB_VERSION = 1;
+        const PDF_STORE = 'pdfs';
+
+        let dossiers = [];
+        let currentFilter = 'tous';
+        let activeNotesDossierId = null;
+        let dossierToDeleteId = null;
+        let quickPdfDossierId = null;
+        let activeViewerDossierId = null;
+        let activeViewerObjectUrl = null;
+        let modalSelectedPdfFile = null;
+        let modalRemoveExistingPdf = false;
+        let pdfDb = null;
+
+        const DEMO_DOSSIERS = [
+            {
+                id: 'dos-101',
+                numBC: 'BC-2026-089',
+                intitule: 'Réfection de l’étanchéité toiture - Groupe Scolaire Jean Jaurès',
+                statut: 'en_cours',
+                dateNotification: '2026-10-12',
+                createdAt: '2026-10-12T09:30:00Z',
+                pdfName: null,
+                notes: [
+                    {
+                        id: 'n-1',
+                        date: '14/10/2026 10:15',
+                        text: 'Réunion de lancement effectuée sur site. Approvisionnement des matériaux prévu semaine 44.'
+                    },
+                    {
+                        id: 'n-2',
+                        date: '09/11/2026 16:40',
+                        text: 'Travaux démarrés sur l’aile Nord. R.A.S. sur les délais, situation d’avancement n°1 transmise.'
+                    }
+                ]
+            },
+            {
+                id: 'dos-102',
+                numBC: 'BC-2026-112',
+                intitule: 'Fourniture et déploiement de 45 postes informatiques portables',
+                statut: 'pas_commence',
+                dateNotification: '2026-11-18',
+                createdAt: '2026-11-18T14:20:00Z',
+                pdfName: null,
+                notes: [
+                    {
+                        id: 'n-3',
+                        date: '18/11/2026 14:25',
+                        text: 'Bon de commande notifié via profil acheteur. En attente de l’accusé de réception et du planning de livraison DSI.'
+                    }
+                ]
+            },
+            {
+                id: 'dos-103',
+                numBC: 'BC-2026-044',
+                intitule: 'Audit énergétique et diagnostic thermographique des bâtiments communaux',
+                statut: 'fini',
+                dateNotification: '2026-09-02',
+                createdAt: '2026-09-02T11:00:00Z',
+                pdfName: null,
+                notes: [
+                    {
+                        id: 'n-4',
+                        date: '25/10/2026 09:10',
+                        text: 'Rapports définitifs remis et validés par le service technique.'
+                    },
+                    {
+                        id: 'n-5',
+                        date: '04/11/2026 15:00',
+                        text: 'PV de réception signé sans réserve. Prestation clôturée.'
+                    }
+                ]
+            },
+            {
+                id: 'dos-104',
+                numBC: 'BC-2026-105',
+                intitule: 'Élagage d’urgence et abattage sécurisé - Parc Municipal',
+                statut: 'en_cours',
+                dateNotification: '2026-11-05',
+                createdAt: '2026-11-05T08:45:00Z',
+                pdfName: null,
+                notes: [
+                    {
+                        id: 'n-6',
+                        date: '12/11/2026 11:20',
+                        text: 'Arrêté de circulation pris pour l’allée centrale. Intervention nacelle prévue jeudi matin.'
+                    }
+                ]
+            },
+            {
+                id: 'dos-105',
+                numBC: 'BC-2026-119',
+                intitule: 'Signalétique directionnelle et totems extérieurs - Zone d’activités',
+                statut: 'pas_commence',
+                dateNotification: '2026-11-21',
+                createdAt: '2026-11-21T16:10:00Z',
+                pdfName: null,
+                notes: []
+            }
+        ];
+
+        const STATUS_CONFIG = {
+            pas_commence: {
+                label: 'Pas commencé',
+                badgeBg: 'bg-sky-50 text-sky-700 border-sky-200',
+                dotColor: 'bg-sky-500',
+                borderTop: 'border-t-sky-500'
+            },
+            en_cours: {
+                label: 'En cours',
+                badgeBg: 'bg-amber-50 text-amber-700 border-amber-200',
+                dotColor: 'bg-amber-500',
+                borderTop: 'border-t-amber-500'
+            },
+            fini: {
+                label: 'Fini',
+                badgeBg: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+                dotColor: 'bg-emerald-500',
+                borderTop: 'border-t-emerald-500'
+            }
+        };
+
+        document.addEventListener('DOMContentLoaded', () => {
+            loadFromStorage();
+            updateAll();
+            if (window.lucide) {
+                lucide.createIcons();
+            }
+            initPdfDb();
+
+            document.addEventListener('click', (e) => {
+                const container = document.getElementById('exportMenuContainer');
+                const dropdown = document.getElementById('exportDropdown');
+                if (container && dropdown && !container.contains(e.target)) {
+                    dropdown.classList.add('hidden');
+                }
+            });
+        });
+
+        function refreshIcons() {
+            if (window.lucide) {
+                lucide.createIcons();
+            }
+        }
+
+        function initPdfDb() {
+            return new Promise((resolve) => {
+                try {
+                    if (!('indexedDB' in window)) {
+                        resolve(null);
+                        return;
+                    }
+                    const request = indexedDB.open(DB_NAME, DB_VERSION);
+                    request.onupgradeneeded = (event) => {
+                        const db = event.target.result;
+                        if (!db.objectStoreNames.contains(PDF_STORE)) {
+                            db.createObjectStore(PDF_STORE, { keyPath: 'dossierId' });
+                        }
+                    };
+                    request.onsuccess = (event) => {
+                        pdfDb = event.target.result;
+                        resolve(pdfDb);
+                    };
+                    request.onerror = () => {
+                        resolve(null);
+                    };
+                } catch (err) {
+                    resolve(null);
+                }
+            });
+        }
+
+        async function savePdfToDb(dossierId, file) {
+            if (!pdfDb) {
+                await initPdfDb();
+            }
+            if (!pdfDb) {
+                throw new Error('IndexedDB indisponible');
+            }
+            return new Promise((resolve, reject) => {
+                try {
+                    const tx = pdfDb.transaction(PDF_STORE, 'readwrite');
+                    const store = tx.objectStore(PDF_STORE);
+                    const putReq = store.put({
+                        dossierId,
+                        fileName: file.name,
+                        blob: file,
+                        updatedAt: Date.now()
+                    });
+                    putReq.onsuccess = () => resolve();
+                    putReq.onerror = () => reject(putReq.error);
+                } catch (err) {
+                    reject(err);
+                }
+            });
+        }
+
+        async function getPdfFromDb(dossierId) {
+            if (!pdfDb) {
+                await initPdfDb();
+            }
+            if (!pdfDb) return null;
+            return new Promise((resolve, reject) => {
+                try {
+                    const tx = pdfDb.transaction(PDF_STORE, 'readonly');
+                    const store = tx.objectStore(PDF_STORE);
+                    const getReq = store.get(dossierId);
+                    getReq.onsuccess = () => resolve(getReq.result || null);
+                    getReq.onerror = () => reject(getReq.error);
+                } catch (err) {
+                    reject(err);
+                }
+            });
+        }
+
+        async function deletePdfFromDb(dossierId) {
+            if (!pdfDb) {
+                await initPdfDb();
+            }
+            if (!pdfDb) return;
+            return new Promise((resolve) => {
+                try {
+                    const tx = pdfDb.transaction(PDF_STORE, 'readwrite');
+                    const store = tx.objectStore(PDF_STORE);
+                    const delReq = store.delete(dossierId);
+                    delReq.onsuccess = () => resolve();
+                    delReq.onerror = () => resolve();
+                } catch (err) {
+                    resolve();
+                }
+            });
+        }
+
+        function isValidPdfFile(file) {
+            if (!file) return false;
+            return file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+        }
+
+        function loadFromStorage() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    dossiers = Array.isArray(parsed) ? parsed : JSON.parse(JSON.stringify(DEMO_DOSSIERS));
+                } else {
+                    dossiers = JSON.parse(JSON.stringify(DEMO_DOSSIERS));
+                    saveToStorage();
+                }
+            } catch (err) {
+                dossiers = JSON.parse(JSON.stringify(DEMO_DOSSIERS));
+            }
+        }
+
+        function saveToStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(dossiers));
+            } catch (err) {
+                showToast('Erreur lors de la sauvegarde locale', 'error');
+            }
+        }
+
+        function updateAll() {
+            updateKPIs();
+            renderDossiers();
+        }
+
+        function formatDateFR(isoDate) {
+            if (!isoDate) return '—';
+            const parts = isoDate.split('-');
+            if (parts.length !== 3) return isoDate;
+            return `${parts[2]}/${parts[1]}/${parts[0]}`;
+        }
+
+        function updateKPIs() {
+            const total = dossiers.length;
+            const notStarted = dossiers.filter(d => d.statut === 'pas_commence').length;
+            const inProgress = dossiers.filter(d => d.statut === 'en_cours').length;
+            const finished = dossiers.filter(d => d.statut === 'fini').length;
+
+            document.getElementById('kpiTotal').textContent = total;
+            document.getElementById('kpiNotStarted').textContent = notStarted;
+            document.getElementById('kpiInProgress').textContent = inProgress;
+            document.getElementById('kpiFinished').textContent = finished;
+            document.getElementById('badge-count-tous').textContent = total;
+        }
+
+        function setStatusFilter(status) {
+            currentFilter = status;
+            document.querySelectorAll('.filter-tab').forEach(btn => {
+                btn.classList.remove('bg-white', 'text-slate-900', 'shadow-sm');
+                btn.classList.add('text-slate-600');
+            });
+            const activeBtn = document.getElementById(`filter-${status}`);
+            if (activeBtn) {
+                activeBtn.classList.add('bg-white', 'text-slate-900', 'shadow-sm');
+                activeBtn.classList.remove('text-slate-600');
+            }
+            renderDossiers();
+        }
+
+        function clearSearch() {
+            document.getElementById('searchInput').value = '';
+            renderDossiers();
+        }
+
+        function resetFilters() {
+            document.getElementById('searchInput').value = '';
+            setStatusFilter('tous');
+        }
+
+        function renderDossiers() {
+            const grid = document.getElementById('dossiersGrid');
+            const emptyState = document.getElementById('emptyState');
+            const searchInput = document.getElementById('searchInput');
+            const clearBtn = document.getElementById('clearSearchBtn');
+            const query = searchInput.value.trim().toLowerCase();
+            const sortMode = document.getElementById('sortSelect').value;
+
+            if (query.length > 0) {
+                clearBtn.classList.remove('hidden');
+            } else {
+                clearBtn.classList.add('hidden');
+            }
+
+            let filtered = dossiers.filter(d => {
+                const matchesStatus = currentFilter === 'tous' || d.statut === currentFilter;
+                if (!matchesStatus) return false;
+                if (!query) return true;
+                const haystack = `${d.numBC || ''} ${d.intitule || ''} ${d.pdfName || ''} ${(d.notes || []).map(n => n.text).join(' ')}`.toLowerCase();
+                return haystack.includes(query);
+            });
+
+            filtered.sort((a, b) => {
+                if (sortMode === 'notif_desc') {
+                    return (b.dateNotification || '').localeCompare(a.dateNotification || '');
+                } else if (sortMode === 'statut') {
+                    const order = { en_cours: 1, pas_commence: 2, fini: 3 };
+                    return (order[a.statut] || 9) - (order[b.statut] || 9);
+                } else {
+                    return (b.createdAt || '').localeCompare(a.createdAt || '');
+                }
+            });
+
+            if (filtered.length === 0) {
+                grid.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                refreshIcons();
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+
+            grid.innerHTML = filtered.map(d => {
+                const st = STATUS_CONFIG[d.statut] || STATUS_CONFIG.pas_commence;
+                const notesCount = (d.notes || []).length;
+                const lastNote = notesCount > 0 ? d.notes[notesCount - 1] : null;
+                const hasPdf = Boolean(d.pdfName);
+
+                return `
+                <article class="bg-white rounded-2xl border border-slate-200/90 border-t-4 ${st.borderTop} shadow-sm hover:shadow-md transition flex flex-col justify-between overflow-hidden">
+                    <div class="p-5 space-y-4">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="text-xs font-mono font-semibold px-2.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-100" title="Numéro de Bon de Commande">
+                                    ${escapeHTML(d.numBC)}
+                                </span>
+                            </div>
+
+                            <div class="relative">
+                                <select aria-label="Changer le statut" onchange="quickChangeStatus('${d.id}', this.value)"
+                                    class="appearance-none cursor-pointer text-xs font-semibold pl-2.5 pr-6 py-1 rounded-full border ${st.badgeBg} focus:outline-none focus:ring-2 focus:ring-indigo-500 transition">
+                                    <option value="pas_commence" ${d.statut === 'pas_commence' ? 'selected' : ''}>Pas commencé</option>
+                                    <option value="en_cours" ${d.statut === 'en_cours' ? 'selected' : ''}>En cours</option>
+                                    <option value="fini" ${d.statut === 'fini' ? 'selected' : ''}>Fini</option>
+                                </select>
+                                <i data-lucide="chevron-down" class="w-3 h-3 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 opacity-70"></i>
+                            </div>
+                        </div>
+
+                        <div>
+                            <h2 class="text-base font-bold text-slate-900 leading-snug line-clamp-2" title="${escapeHTML(d.intitule)}">
+                                ${escapeHTML(d.intitule)}
+                            </h2>
+                        </div>
+
+                        <div class="rounded-xl p-2.5 ${hasPdf ? 'bg-emerald-50/70 border border-emerald-200/80' : 'bg-slate-50 border border-slate-200/70'} flex items-center justify-between gap-2">
+                            ${hasPdf ? `
+                                <button onclick="openPdfViewer('${d.id}')" class="min-w-0 flex items-center gap-2 text-left group flex-1">
+                                    <div class="p-1.5 rounded-lg bg-emerald-100 text-emerald-700 shrink-0">
+                                        <i data-lucide="file-text" class="w-4 h-4"></i>
+                                    </div>
+                                    <div class="min-w-0">
+                                        <p class="text-xs font-semibold text-emerald-900 group-hover:underline">Lire le PDF</p>
+                                        <p class="text-[11px] text-emerald-700 truncate" title="${escapeHTML(d.pdfName)}">${escapeHTML(d.pdfName)}</p>
+                                    </div>
+                                </button>
+                                <button onclick="triggerQuickPdfUpload('${d.id}')" title="Remplacer le PDF" class="p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-white rounded-lg transition shrink-0">
+                                    <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                                </button>
+                            ` : `
+                                <span class="text-xs text-slate-500 flex items-center gap-1.5">
+                                    <i data-lucide="file-x" class="w-3.5 h-3.5 text-slate-400"></i>
+                                    Aucun PDF joint
+                                </span>
+                                <button onclick="triggerQuickPdfUpload('${d.id}')" class="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-800 px-2 py-1 rounded-lg hover:bg-indigo-50 transition shrink-0">
+                                    <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                                    Importer PDF
+                                </button>
+                            `}
+                        </div>
+
+                        <div class="flex items-center gap-1.5 text-xs text-slate-500 pt-2 border-t border-slate-100">
+                            <i data-lucide="calendar" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
+                            <span>Notification : <strong class="font-medium text-slate-700">${formatDateFR(d.dateNotification)}</strong></span>
+                        </div>
+
+                        <div onclick="openNotesModal('${d.id}')" class="cursor-pointer group rounded-xl p-3 bg-amber-50/50 hover:bg-amber-50 border border-amber-200/60 transition">
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="text-[11px] font-semibold text-amber-800 flex items-center gap-1">
+                                    <i data-lucide="sticky-note" class="w-3.5 h-3.5 text-amber-600"></i>
+                                    Notes (${notesCount})
+                                </span>
+                                <span class="text-[11px] text-indigo-600 font-medium group-hover:underline">Ouvrir →</span>
+                            </div>
+                            ${lastNote ? `
+                                <p class="text-xs text-slate-700 line-clamp-2 leading-relaxed">"${escapeHTML(lastNote.text)}"</p>
+                                <p class="text-[10px] text-slate-400 mt-1">Mis à jour le ${lastNote.date}</p>
+                            ` : `
+                                <p class="text-xs text-slate-400 italic">Aucune note. Cliquez pour ajouter un suivi...</p>
+                            `}
+                        </div>
+                    </div>
+
+                    <div class="px-5 py-3 bg-slate-50/80 border-t border-slate-100 flex items-center justify-between">
+                        <button onclick="openNotesModal('${d.id}')" class="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-800 py-1 px-2 rounded-lg hover:bg-indigo-50 transition">
+                            <i data-lucide="message-square-plus" class="w-3.5 h-3.5"></i>
+                            Gérer les notes
+                        </button>
+                        <div class="flex items-center gap-1">
+                            <button onclick="openDossierModal('${d.id}')" title="Modifier le dossier" class="p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-white rounded-lg transition">
+                                <i data-lucide="pencil" class="w-4 h-4"></i>
+                            </button>
+                            <button onclick="askDeleteDossier('${d.id}')" title="Supprimer le dossier" class="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-white rounded-lg transition">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+                </article>
+                `;
+            }).join('');
+
+            refreshIcons();
+        }
+
+        function quickChangeStatus(id, newStatus) {
+            const idx = dossiers.findIndex(d => d.id === id);
+            if (idx === -1) return;
+            dossiers[idx].statut = newStatus;
+            saveToStorage();
+            updateAll();
+            showToast(`Statut mis à jour : ${STATUS_CONFIG[newStatus].label}`, 'success');
+        }
+
+        function triggerQuickPdfUpload(dossierId) {
+            quickPdfDossierId = dossierId;
+            const input = document.getElementById('quickPdfInput');
+            input.value = '';
+            input.click();
+        }
+
+        async function handleQuickPdfUpload(event) {
+            const file = event.target.files[0];
+            const targetId = quickPdfDossierId;
+            quickPdfDossierId = null;
+            event.target.value = '';
+
+            if (!file || !targetId) return;
+            if (!isValidPdfFile(file)) {
+                showToast('Veuillez sélectionner un fichier au format PDF', 'error');
+                return;
+            }
+
+            const idx = dossiers.findIndex(d => d.id === targetId);
+            if (idx === -1) return;
+
+            try {
+                await savePdfToDb(targetId, file);
+                dossiers[idx].pdfName = file.name;
+                saveToStorage();
+                renderDossiers();
+                showToast(`PDF "${file.name}" importé`, 'success');
+            } catch (err) {
+                showToast('Impossible d’enregistrer le PDF sur ce navigateur', 'error');
+            }
+        }
+
+        function onModalPdfSelected(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            if (!isValidPdfFile(file)) {
+                showToast('Seuls les fichiers PDF sont acceptés', 'error');
+                event.target.value = '';
+                return;
+            }
+            modalSelectedPdfFile = file;
+            modalRemoveExistingPdf = false;
+            updateModalPdfIndicator(file.name);
+        }
+
+        function clearModalPdfSelection() {
+            modalSelectedPdfFile = null;
+            modalRemoveExistingPdf = true;
+            document.getElementById('dossierPdfInput').value = '';
+            document.getElementById('modalPdfStatus').classList.add('hidden');
+        }
+
+        function updateModalPdfIndicator(fileName) {
+            const statusEl = document.getElementById('modalPdfStatus');
+            const nameEl = document.getElementById('modalPdfName');
+            if (fileName) {
+                nameEl.innerHTML = `<i data-lucide="file-check" class="w-4 h-4 shrink-0"></i><span class="truncate">${escapeHTML(fileName)}</span>`;
+                statusEl.classList.remove('hidden');
+                refreshIcons();
+            } else {
+                statusEl.classList.add('hidden');
+            }
+        }
+
+        async function openPdfViewer(dossierId) {
+            const d = dossiers.find(item => item.id === dossierId);
+            if (!d) return;
+
+            try {
+                const record = await getPdfFromDb(dossierId);
+                if (!record || !record.blob) {
+                    showToast('Fichier PDF introuvable dans le stockage local', 'error');
+                    return;
+                }
+
+                revokeActiveViewerUrl();
+                activeViewerDossierId = dossierId;
+                activeViewerObjectUrl = URL.createObjectURL(record.blob);
+
+                document.getElementById('pdfViewerBC').textContent = d.numBC;
+                document.getElementById('pdfViewerFileName').textContent = record.fileName || d.pdfName || 'document.pdf';
+                document.getElementById('pdfViewerTitle').textContent = d.intitule;
+                document.getElementById('pdfFrame').src = activeViewerObjectUrl;
+
+                const openBtn = document.getElementById('pdfOpenNewTabBtn');
+                openBtn.href = activeViewerObjectUrl;
+
+                const dlBtn = document.getElementById('pdfDownloadBtn');
+                dlBtn.href = activeViewerObjectUrl;
+                dlBtn.download = record.fileName || d.pdfName || `${d.numBC}.pdf`;
+
+                document.getElementById('pdfViewerModal').classList.remove('hidden');
+                refreshIcons();
+            } catch (err) {
+                showToast('Erreur lors de l’ouverture du PDF', 'error');
+            }
+        }
+
+        function revokeActiveViewerUrl() {
+            if (activeViewerObjectUrl) {
+                URL.revokeObjectURL(activeViewerObjectUrl);
+                activeViewerObjectUrl = null;
+            }
+        }
+
+        function closePdfViewer() {
+            document.getElementById('pdfViewerModal').classList.add('hidden');
+            document.getElementById('pdfFrame').src = '';
+            revokeActiveViewerUrl();
+            activeViewerDossierId = null;
+        }
+
+        async function deleteCurrentViewerPdf() {
+            if (!activeViewerDossierId) return;
+            const targetId = activeViewerDossierId;
+            await deletePdfFromDb(targetId);
+
+            const idx = dossiers.findIndex(d => d.id === targetId);
+            if (idx !== -1) {
+                dossiers[idx].pdfName = null;
+                saveToStorage();
+            }
+
+            closePdfViewer();
+            renderDossiers();
+            showToast('PDF supprimé du dossier', 'info');
+        }
+
+        function openDossierModal(id = null) {
+            const modal = document.getElementById('dossierModal');
+            const form = document.getElementById('dossierForm');
+            const title = document.getElementById('dossierModalTitle');
+            const initialNoteGroup = document.getElementById('initialNoteGroup');
+
+            form.reset();
+            document.getElementById('dossierId').value = '';
+            modalSelectedPdfFile = null;
+            modalRemoveExistingPdf = false;
+            updateModalPdfIndicator(null);
+
+            if (id) {
+                const d = dossiers.find(item => item.id === id);
+                if (!d) return;
+                title.textContent = 'Modifier le dossier de marché';
+                document.getElementById('dossierId').value = d.id;
+                document.getElementById('numBC').value = d.numBC;
+                document.getElementById('intitule').value = d.intitule;
+                document.getElementById('statut').value = d.statut;
+                document.getElementById('dateNotification').value = d.dateNotification || '';
+                initialNoteGroup.classList.add('hidden');
+                if (d.pdfName) {
+                    updateModalPdfIndicator(d.pdfName);
+                }
+            } else {
+                title.textContent = 'Nouveau dossier de marché';
+                document.getElementById('dateNotification').value = new Date().toISOString().split('T')[0];
+                initialNoteGroup.classList.remove('hidden');
+            }
+
+            modal.classList.remove('hidden');
+            refreshIcons();
+        }
+
+        function closeDossierModal() {
+            modalSelectedPdfFile = null;
+            modalRemoveExistingPdf = false;
+            document.getElementById('dossierModal').classList.add('hidden');
+        }
+
+        async function saveDossier(event) {
+            event.preventDefault();
+            const id = document.getElementById('dossierId').value;
+            const numBC = document.getElementById('numBC').value.trim();
+            const intitule = document.getElementById('intitule').value.trim();
+            const statut = document.getElementById('statut').value;
+            const dateNotification = document.getElementById('dateNotification').value;
+            const initialNote = document.getElementById('initialNote').value.trim();
+
+            if (!numBC || !intitule) {
+                showToast('Veuillez renseigner le N° BC et l’intitulé', 'error');
+                return;
+            }
+
+            if (id) {
+                const idx = dossiers.findIndex(d => d.id === id);
+                if (idx !== -1) {
+                    let pdfName = dossiers[idx].pdfName || null;
+
+                    if (modalSelectedPdfFile) {
+                        try {
+                            await savePdfToDb(id, modalSelectedPdfFile);
+                            pdfName = modalSelectedPdfFile.name;
+                        } catch (err) {
+                            showToast('Dossier enregistré, mais le PDF n’a pas pu être stocké', 'error');
+                        }
+                    } else if (modalRemoveExistingPdf) {
+                        await deletePdfFromDb(id);
+                        pdfName = null;
+                    }
+
+                    dossiers[idx] = {
+                        ...dossiers[idx],
+                        numBC,
+                        intitule,
+                        statut,
+                        dateNotification,
+                        pdfName
+                    };
+                    showToast('Dossier mis à jour avec succès', 'success');
+                }
+            } else {
+                const newId = 'dos-' + Date.now();
+                let pdfName = null;
+                if (modalSelectedPdfFile) {
+                    try {
+                        await savePdfToDb(newId, modalSelectedPdfFile);
+                        pdfName = modalSelectedPdfFile.name;
+                    } catch (err) {
+                        showToast('Dossier créé, mais le PDF n’a pas pu être stocké', 'error');
+                    }
+                }
+
+                const notes = [];
+                if (initialNote) {
+                    notes.push({
+                        id: 'n-' + Date.now(),
+                        date: getCurrentTimestampFR(),
+                        text: initialNote
+                    });
+                }
+                const newDossier = {
+                    id: newId,
+                    numBC,
+                    intitule,
+                    statut,
+                    dateNotification,
+                    createdAt: new Date().toISOString(),
+                    pdfName,
+                    notes
+                };
+                dossiers.unshift(newDossier);
+                showToast('Nouveau dossier ajouté', 'success');
+            }
+
+            saveToStorage();
+            updateAll();
+            closeDossierModal();
+        }
+
+        function openNotesModal(id) {
+            const d = dossiers.find(item => item.id === id);
+            if (!d) return;
+            activeNotesDossierId = id;
+
+            document.getElementById('notesModalBC').textContent = d.numBC;
+            document.getElementById('notesModalTitle').textContent = d.intitule;
+            document.getElementById('newNoteText').value = '';
+
+            renderNotesTimeline(d);
+            document.getElementById('notesModal').classList.remove('hidden');
+            refreshIcons();
+        }
+
+        function closeNotesModal() {
+            document.getElementById('notesModal').classList.add('hidden');
+            activeNotesDossierId = null;
+        }
+
+        function renderNotesTimeline(dossier) {
+            const container = document.getElementById('notesTimeline');
+            const notes = dossier.notes || [];
+
+            if (notes.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-8 text-slate-400">
+                        <i data-lucide="file-text" class="w-8 h-8 mx-auto mb-2 opacity-50"></i>
+                        <p class="text-sm">Aucune note enregistrée pour ce dossier.</p>
+                        <p class="text-xs mt-0.5">Utilisez le champ ci-dessous pour consigner votre suivi.</p>
+                    </div>
+                `;
+                refreshIcons();
+                return;
+            }
+
+            container.innerHTML = notes.map(note => `
+                <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs group relative">
+                    <div class="flex items-center justify-between gap-2 mb-1.5">
+                        <span class="text-[11px] font-medium text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md">
+                            ${escapeHTML(note.date)}
+                        </span>
+                        <button onclick="deleteNote('${dossier.id}', '${note.id}')" title="Supprimer cette note" class="text-slate-400 hover:text-rose-600 p-1 rounded transition">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </div>
+                    <p class="text-sm text-slate-700 whitespace-pre-line leading-relaxed">${escapeHTML(note.text)}</p>
+                </div>
+            `).join('');
+
+            refreshIcons();
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function addNoteToCurrentDossier(event) {
+            event.preventDefault();
+            if (!activeNotesDossierId) return;
+            const input = document.getElementById('newNoteText');
+            const text = input.value.trim();
+            if (!text) return;
+
+            const idx = dossiers.findIndex(d => d.id === activeNotesDossierId);
+            if (idx === -1) return;
+
+            if (!dossiers[idx].notes) dossiers[idx].notes = [];
+            dossiers[idx].notes.push({
+                id: 'n-' + Date.now(),
+                date: getCurrentTimestampFR(),
+                text
+            });
+
+            input.value = '';
+            saveToStorage();
+            renderNotesTimeline(dossiers[idx]);
+            renderDossiers();
+            showToast('Note ajoutée au dossier', 'success');
+        }
+
+        function deleteNote(dossierId, noteId) {
+            const idx = dossiers.findIndex(d => d.id === dossierId);
+            if (idx === -1) return;
+            dossiers[idx].notes = (dossiers[idx].notes || []).filter(n => n.id !== noteId);
+            saveToStorage();
+            renderNotesTimeline(dossiers[idx]);
+            renderDossiers();
+            showToast('Note supprimée', 'info');
+        }
+
+        function askDeleteDossier(id) {
+            const d = dossiers.find(item => item.id === id);
+            if (!d) return;
+            dossierToDeleteId = id;
+            document.getElementById('deleteDossierName').textContent = `${d.numBC} — ${d.intitule}`;
+            document.getElementById('confirmDeleteBtn').onclick = confirmDeleteDossier;
+            document.getElementById('deleteModal').classList.remove('hidden');
+            refreshIcons();
+        }
+
+        function closeDeleteModal() {
+            document.getElementById('deleteModal').classList.add('hidden');
+            dossierToDeleteId = null;
+        }
+
+        async function confirmDeleteDossier() {
+            if (!dossierToDeleteId) return;
+            const idToRemove = dossierToDeleteId;
+            await deletePdfFromDb(idToRemove);
+            dossiers = dossiers.filter(d => d.id !== idToRemove);
+            saveToStorage();
+            updateAll();
+            closeDeleteModal();
+            showToast('Dossier supprimé', 'info');
+        }
+
+        function toggleExportMenu() {
+            document.getElementById('exportDropdown').classList.toggle('hidden');
+        }
+
+        function exportData(format) {
+            document.getElementById('exportDropdown').classList.add('hidden');
+            if (format === 'json') {
+                const dataStr = JSON.stringify(dossiers, null, 2);
+                downloadFile(dataStr, `suivi_marches_${new Date().toISOString().slice(0, 10)}.json`, 'application/json');
+                showToast('Export JSON téléchargé', 'success');
+            } else if (format === 'csv') {
+                const headers = ['N° Bon de Commande', 'Intitulé', 'Statut', 'Date Notification', 'PDF Joint', 'Dernière Note'];
+                const rows = dossiers.map(d => {
+                    const lastNote = (d.notes && d.notes.length > 0) ? d.notes[d.notes.length - 1].text : '';
+                    return [
+                        d.numBC,
+                        d.intitule,
+                        STATUS_CONFIG[d.statut]?.label || d.statut,
+                        d.dateNotification || '',
+                        d.pdfName || '',
+                        lastNote
+                    ].map(val => `"${String(val).replace(/"/g, '""')}"`).join(';');
+                });
+                const csvContent = '\uFEFF' + [headers.join(';'), ...rows].join('\n');
+                downloadFile(csvContent, `suivi_marches_${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv;charset=utf-8;');
+                showToast('Export CSV (Excel) téléchargé', 'success');
+            }
+        }
+
+        function downloadFile(content, filename, mimeType) {
+            const blob = new Blob([content], { type: mimeType });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        function importJSON(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const imported = JSON.parse(e.target.result);
+                    const list = Array.isArray(imported) ? imported : (Array.isArray(imported.dossiers) ? imported.dossiers : null);
+                    if (list) {
+                        dossiers = list.map((item, idx) => ({
+                            id: item.id || ('dos-imp-' + Date.now() + '-' + idx),
+                            numBC: item.numBC || 'BC-SANS-NUM',
+                            intitule: item.intitule || 'Dossier importé',
+                            statut: ['pas_commence', 'en_cours', 'fini'].includes(item.statut) ? item.statut : 'pas_commence',
+                            dateNotification: item.dateNotification || '',
+                            createdAt: item.createdAt || new Date().toISOString(),
+                            pdfName: item.pdfName || null,
+                            notes: Array.isArray(item.notes) ? item.notes : []
+                        }));
+                        saveToStorage();
+                        updateAll();
+                        showToast(`${dossiers.length} dossier(s) importé(s)`, 'success');
+                    } else {
+                        showToast('Format de fichier JSON invalide', 'error');
+                    }
+                } catch (err) {
+                    showToast('Impossible de lire le fichier JSON', 'error');
+                }
+                event.target.value = '';
+                document.getElementById('exportDropdown').classList.add('hidden');
+            };
+            reader.readAsText(file);
+        }
+
+        function resetDemoData() {
+            document.getElementById('exportDropdown').classList.add('hidden');
+            dossiers = JSON.parse(JSON.stringify(DEMO_DOSSIERS));
+            saveToStorage();
+            updateAll();
+            showToast('Données de démonstration restaurées', 'info');
+        }
+
+        function getCurrentTimestampFR() {
+            const now = new Date();
+            return now.toLocaleDateString('fr-FR') + ' ' + now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+        }
+
+        function escapeHTML(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            const colors = {
+                success: 'bg-slate-900 text-white border-emerald-500',
+                error: 'bg-rose-600 text-white border-rose-800',
+                info: 'bg-slate-800 text-white border-indigo-400'
+            };
+            toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border-l-4 text-sm font-medium transform transition-all duration-300 translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+            toast.innerHTML = `<span>${escapeHTML(message)}</span>`;
+            container.appendChild(toast);
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
